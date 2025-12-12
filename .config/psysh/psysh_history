@@ -1,0 +1,482 @@
+DB::connection()->getPdo();
+Schema::hasColumn('orders', 'user_id'); 
+exit
+DB::table('migrations')->where('migration', 'like', '%add_user_id_to_orders_table%')->delete();
+exit
+$users = App\Models\User::where('role', 'customer')->get(); 
+$users = App\Models\User::where('role', 'customer')->get();
+App\Models\Order::whereNull('user_id')->update(['user_id' => $users->first()->id ?? 1]);
+exit
+$order = App\Models\Order::with('user')->first();
+if ($order) {
+    echo $order->user->name ?? 'No user relation';  // Phải show name, không error
+} else {
+    echo 'No orders found';
+}
+exit
+$users = App\Models\User::all();
+App\Models\User::create([
+    'name' => 'Test Customer',
+    'email' => 'customer@test.com',
+    'password' => bcrypt('password'),
+    'role' => 'customer',  // Như controller dùng
+]);
+echo 'Test user created';
+$user = App\Models\User::where('email', 'customer@test.com')->first();
+App\Models\Order::create([
+    'user_id' => $user->id,
+    'order_number' => 'ORD-001',
+    'total' => 1500000,
+    'status' => 'pending',
+    'payment_status' => 'paid',
+]);
+App\Models\Order::truncate(); 
+echo 'Old orders cleared';
+$user = App\Models\User::where('email', 'customer@test.com')->first();
+if (!$user) {
+    $user = App\Models\User::create([
+        'name' => 'Test Customer',
+        'email' => 'customer@test.com',
+        'password' => bcrypt('password'),
+        'role' => 'customer',
+    ]);
+    echo 'Test user created';
+}
+App\Models\Order::create([
+    'user_id' => $user->id,
+    'order_number' => 'ORD-001',
+    'customer_name' => $user->name,  // **FIX: Cung cấp giá trị required**
+    'total' => 1500000,
+    'status' => 'pending',
+    'payment_status' => 'paid',
+    // Nếu có cột khác required (như subtotal), add: 'subtotal' => 1500000,
+]);
+$columns = Schema::getColumnListing('orders');
+foreach ($columns as $col) {
+    $type = Schema::getColumnType('orders', $col);
+    $nullable = Schema::getColumnDefault('orders', $col) !== null ? 'Has default' : (DB::select("SELECT is_nullable FROM information_schema.columns WHERE table_name='orders' AND column_name='$col'")[0]->is_nullable === 'YES' ? 'Nullable' : 'NOT NULL');
+    echo "$col: $type ($nullable)\n";
+}
+// List columns (đã có từ trước)
+$columns = Schema::getColumnListing('orders');
+echo "Columns: " . implode(', ', $columns) . "\n";
+// Check nullable cho từng column (PostgreSQL raw query)
+foreach ($columns as $col) {
+    if ($col === 'id' || $col === 'created_at' || $col === 'updated_at') {
+        echo "$col: Auto (NOT NULL)\n";  // Defaults NOT NULL
+        continue;
+    }
+    $result = DB::select("SELECT is_nullable FROM information_schema.columns WHERE table_name='orders' AND column_name='$col'")[0];
+    $nullable = $result->is_nullable === 'YES' ? 'Nullable' : 'NOT NULL';
+    $type = DB::select("SELECT data_type FROM information_schema.columns WHERE table_name='orders' AND column_name='$col'")[0]->data_type;
+    echo "$col: $type ($nullable)\n";
+}
+exit
+App\Models\Order::truncate();
+echo 'Orders cleared\n';
+$user = App\Models\User::where('email', 'customer@test.com')->first();
+if (!$user) {
+    $user = App\Models\User::create([
+        'name' => 'Test Customer',
+        'email' => 'customer@test.com',
+        'password' => bcrypt('password'),
+        'role' => 'customer',
+    ]);
+    echo 'Test user created\n';
+}
+$testData = [
+    [
+        'order_number' => 'ORD-001',
+        'user_id' => $user->id,
+        'customer_name' => $user->name,
+        'customer_email' => $user->email,
+        'customer_phone' => '0123456789',                    // **Default cho phone (nếu required)**
+        'shipping_address' => '123 Test Street, Hanoi',      // **Default address (nếu required)**
+        'subtotal' => 1500000,                               // **Required: Base total**
+        'tax' => 0,                                          // **Default 0**
+        'shipping_fee' => 50000,                             // **Default fee (nếu required, adjust nếu 0)**
+        'total' => 1550000,                                  // **Calculated: subtotal + tax + fee**
+        'status' => 'pending',
+        'payment_status' => 'paid',
+        'payment_method' => 'card',                          // **Default method (nếu required, enum: cash/card/transfer)**
+        'notes' => 'Test order 1',                           // **Optional, nhưng fill nếu required**
+        'admin_notes' => '',                                 // **Empty string cho admin (nếu required)**
+    ],
+    [
+        'order_number' => 'ORD-002',
+        'user_id' => $user->id,
+        'customer_name' => $user->name,
+        'customer_email' => $user->email,
+        'customer_phone' => '0123456789',
+        'shipping_address' => '123 Test Street, Hanoi',
+        'subtotal' => 2500000,
+        'tax' => 0,
+        'shipping_fee' => 50000,
+        'total' => 2550000,
+        'status' => 'completed',
+        'payment_status' => 'paid',
+        'payment_method' => 'cash',
+        'notes' => 'Test order 2',
+        'admin_notes' => '',
+    ],
+    [
+        'order_number' => 'ORD-003',
+        'user_id' => $user->id,
+        'customer_name' => $user->name,
+        'customer_email' => $user->email,
+        'customer_phone' => '0123456789',
+        'shipping_address' => '456 Another Street, HCMC',
+        'subtotal' => 800000,
+        'tax' => 0,
+        'shipping_fee' => 30000,
+        'total' => 830000,
+        'status' => 'processing',
+        'payment_status' => 'pending',
+        'payment_method' => 'transfer',
+        'notes' => 'Test order 3',
+        'admin_notes' => '',
+    ]
+];
+// Create
+foreach ($testData as $data) {
+    App\Models\Order::create($data);
+}
+echo '3 Test orders created successfully!\n';
+// Verify
+$orders = App\Models\Order::with('user')->get();
+echo "Total orders: " . $orders->count() . "\n";
+App\Models\Order::truncate();
+echo 'Orders cleared\n';
+$user = App\Models\User::where('email', 'customer@test.com')->first();
+if (!$user) {
+    $user = App\Models\User::create([
+        'name' => 'Test Customer',
+        'email' => 'customer@test.com',
+        'password' => bcrypt('password'),
+        'role' => 'customer',
+    ]);
+    echo 'Test user created\n';
+}
+App\Models\Order::truncate();
+echo 'Orders cleared\n';
+$user = App\Models\User::where('email', 'customer@test.com')->first();
+if (!$user) {
+    $user = App\Models\User::create([
+        'name' => 'Test Customer',
+        'email' => 'customer@test.com',
+        'password' => bcrypt('password'),
+        'role' => 'customer',
+    ]);
+    echo 'Test user created\n';
+}
+$testData = [
+    [
+        'order_number' => 'ORD-001',
+        'user_id' => $user->id,
+        'customer_name' => $user->name,
+        'customer_email' => $user->email,
+        'customer_phone' => '0123456789',  // Default phone
+        'shipping_address' => '123 Test Street, Hanoi',  // Default address
+        'subtotal' => 1500000,
+        'tax' => 0,
+        'shipping_fee' => 50000,
+        'total' => 1550000,  // subtotal + tax + fee
+        'status' => 'pending',  // **Valid**
+        'payment_status' => 'paid',  // **Valid**
+        'payment_method' => 'card',
+        'notes' => 'Test order 1',
+        'admin_notes' => '',
+    ],
+    [
+        'order_number' => 'ORD-002',
+        'user_id' => $user->id,
+        'customer_name' => $user->name,
+        'customer_email' => $user->email,
+        'customer_phone' => '0123456789',
+        'shipping_address' => '123 Test Street, Hanoi',
+        'subtotal' => 2500000,
+        'tax' => 0,
+        'shipping_fee' => 50000,
+        'total' => 2550000,
+        'status' => 'delivered',  // **FIX: Valid thay 'completed'**
+        'payment_status' => 'paid',  // **Valid**
+        'payment_method' => 'cash',
+        'notes' => 'Test order 2',
+        'admin_notes' => '',
+    ],
+    [
+        'order_number' => 'ORD-003',
+        'user_id' => $user->id,
+        'customer_name' => $user->name,
+        'customer_email' => $user->email,
+        'customer_phone' => '0123456789',
+        'shipping_address' => '456 Another Street, HCMC',
+        'subtotal' => 800000,
+        'tax' => 0,
+        'shipping_fee' => 30000,
+        'total' => 830000,
+        'status' => 'processing',  // **Valid**
+        'payment_status' => 'pending',  // **Valid**
+        'payment_method' => 'transfer',
+        'notes' => 'Test order 3',
+        'admin_notes' => '',
+    ],
+];
+// Create all
+foreach ($testData as $data) {
+    App\Models\Order::create($data);
+}
+echo '3 Test orders created successfully!\n';
+// Verify count và relation
+$orders = App\Models\Order::with('user')->get();
+echo "Total orders: " . $orders->count() . "\n";
+foreach ($orders as $order) {
+    echo "Order {$order->order_number}: Status = {$order->status}, Payment = {$order->payment_status}, Customer = {$order->customer_name} ({$order->user->name})\n";
+}
+exit
+App\Models\Category::create(['name' => 'Điện Thoại', 'is_active' => true]);
+App\Models\Category::create(['name' => 'Laptop', 'is_active' => true]);
+App\Models\Category::create(['name' => 'Phụ Kiện', 'is_active' => false]);  // Test inactive
+echo App\Models\Category::active()->count();  // 2 (chỉ active)
+exit
+App\Models\Category::create(['name' => 'Điện Thoại', 'description' => 'Mobile phones']);
+App\Models\Category::create(['name' => 'Laptop', 'description' => 'Computers']);
+$allCats = App\Models\Category::withTrashed(false)->get();  // Không xóa soft
+foreach ($allCats as $cat) {
+    echo $cat->name . " (Active: " . ($cat->is_active ? 'Yes' : 'No') . ")\n";
+}  // O
+$allCats = App\Models\Category::withTrashed(false)->get();  // Không xóa soft
+foreach ($allCats as $cat) {
+    echo $cat->name . " (Active: " . ($cat->is_active ? 'Yes' : 'No') . ")\n";
+} 
+docker-compose restart minio app
+use Illuminate\Support\Facades\Storage;
+// Clean old test nếu có
+Storage::disk('s3')->deleteDirectory('test');
+Storage::disk('s3')->delete('products/test.jpg');
+// Test put: Key/path là arg đầu, put() return true (success)
+$key = 'test/dummy.txt';  // Path thật = key này
+$content = 'Hello MinIO from Laravel!';
+$success = Storage::disk('s3')->put($key, $content);  // Return bool true/false
+if ($success) {
+    echo "Upload SUCCESS! Thật path/key: " . $key . "\n";  // test/dummy.txt (không 1!)
+    $url = Storage::disk('s3')->url($key);  // Generate URL từ key
+    echo "URL đúng: " . $url . "\n";  // http://minio:9000/products/test/dummy.txt (bucket + key)
+} else {
+    echo "FAIL - Check logs\n";
+}
+// List files với prefix đúng (tìm dummy)
+$filesRoot = Storage::disk('s3')->files('');  // Root bucket: []
+echo "Files root: " . implode(', ', $filesRoot) . "\n";  // [] OK
+$filesTest = Storage::disk('s3')->files('test');  // Prefix 'test/': ['test/dummy.txt']
+echo "Files in 'test/': " . implode(', ', $filesTest) . "\n";  // test/dummy.txt
+// Test products prefix (cho images)
+$keyProd = 'products/test.jpg';  // Simulate image path
+$successProd = Storage::disk('s3')->put($keyProd, 'Dummy image bytes');
+if ($successProd) {
+    echo "Products upload SUCCESS! Path: " . $keyProd . "\n";
+    $urlProd = Storage::disk('s3')->url($keyProd);
+    echo "Products URL: " . $urlProd . "\n";  // http://minio:9000/products/products/test.jpg - OK, bucket + folder
+}
+$filesProd = Storage::disk('s3')->files('products');  // Prefix 'products/': ['products/test.jpg']
+echo "Files in 'products/': " . implode(', ', $filesProd) . "\n";
+// Browser test URL (copy paste vào browser mới tab)
+echo "Test URL in browser (nên show 404 vì dummy, nhưng confirm connect): " . $urlProd . "\n";
+// Clean all test
+Storage::disk('s3')->deleteDirectory('test');
+Storage::disk('s3')->delete($keyProd);
+echo "Cleaned test files.\n";
+exit
+[200~App\Models\ProductImage::where('image_path', 'LIKE', '%0%')->orWhere('image_path', '1')->delete();
+echo "Cleaned invalid paths.\n";
+xit
+~
+App\Models\ProductImage::where('image_path', 'LIKE', '%0%')->orWhere('image_path', '1')->delete();
+echo "Cleaned invalid paths.\n";
+exit
+DB::table('migrations')->insert([
+    'migration' => '2025_11_07_085231_create_categories_table',
+    'batch' => DB::table('migrations')->max('batch') + 1  // Next batch
+]);
+exit
+// 1. Check all tables
+$tables = Schema::getTableNames();
+print_r($tables);
+// Mong đợi: users, cache, jobs, categories, products, product_images, cart, orders, order_items, 
+//           attributes, attribute_values, product_variants, product_variant_attributes, user_addresses...
+// 2. Check categories structure
+Schema::getColumnListing('categories');
+// ['id', 'name', 'slug', 'description', 'image', 'is_active', 'created_at', 'updated_at']
+// 3. Check products structure (no price/stock/sku - moved to variants)
+Schema::getColumnListing('products');
+// ['id', 'category_id', 'name', 'slug', 'description', 'specifications', 'brand', 'is_active', 'is_featured', 'created_at', 'updated_at']
+// 4. Check product_variants structure
+Schema::getColumnListing('product_variants');
+// ['id', 'product_id', 'sku', 'price', 'sale_price', 'stock', 'image_path', 'is_active', 'sort_order', 'created_at', 'updated_at']
+// 5. Check attributes/values
+Schema::getColumnListing('attributes');
+// ['id', 'name', 'slug', 'type', 'sort_order', 'created_at', 'updated_at']
+Schema::getColumnListing('attribute_values');
+// ['id', 'attribute_id', 'value', 'hex_color', 'sort_order', 'created_at', 'updated_at']
+// 6. Check order_items có variant_id
+Schema::getColumnListing('order_items');
+// ['id', 'order_id', 'product_id', 'product_variant_id', 'quantity', 'price', 'created_at', 'updated_at']
+// 7. Check user_addresses
+Schema::getColumnListing('user_addresses');
+// ['id', 'user_id', 'name', 'phone', 'address', 'city', 'district', 'ward', 'type', 'is_default', 'created_at', 'updated_at']
+exit
+exit
+$tables = Schema::getTableNames();
+print_r($tables);
+// Mong đợi: users, cache, jobs, categories, products, product_images, cart, orders, order_items, 
+//           attributes, attribute_values, product_variants, product_variant_attributes, user_addresses...
+// 2. Check categories structure
+Schema::getColumnListing('categories');
+exit
+$tables = Schema::getTableNames();
+print_r($tables);
+$tables = DB::select("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename");
+$tableNames = array_map(fn($t) => $t->tablename, $tables);
+print_r($tableNames);
+echo "Total tables: " . count($tableNames) . "\n";
+// Show all (nếu output truncate, dùng foreach)
+echo "\n=== All Tables ===\n";
+foreach ($tableNames as $i => $table) {
+    echo "[{$i}] {$table}\n";
+}
+// Count total tables
+echo "Total tables: " . count($tableNames) . "\n";
+// Show all (nếu output truncate, dùng foreach)
+echo "\n=== All Tables ===\n";
+foreach ($tableNames as $i => $table) {
+    echo "[{$i}] {$table}\n";
+}
+$tables = DB::select("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename");
+$tableNames = array_map(fn($t) => $t->tablename, $tables);
+echo "Total tables: " . count($tableNames) . "\n\n=== All Tables ===\n";
+foreach ($tableNames as $i => $table) { echo "[{$i}] {$table}\n"; }
+// Re-run query + verify schema full
+$tables = DB::select("SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename");
+$tableNames = array_map(fn($t) => $t->tablename, $tables);
+echo "Total tables: " . count($tableNames) . "\n\n=== All Tables ===\n";
+foreach ($tableNames as $i => $table) { echo "[{$i}] {$table}\n"; }
+// Check critical tables
+echo "\n=== Critical Tables Check ===\n";
+$critical = ['categories', 'products', 'product_variants', 'attributes', 'attribute_values', 'product_variant_attributes', 'user_addresses', 'order_items'];
+foreach ($critical as $table) { echo (Schema::hasTable($table) ? '✅' : '❌') . " {$table}\n"; }
+// Check products schema (no price/stock)
+echo "\n=== Products Columns (should NOT have price/stock) ===\n";
+$prodCols = Schema::getColumnListing('products');
+echo "Has 'price'? " . (in_array('price', $prodCols) ? '❌ ERROR' : '✅ OK') . "\n";
+echo "Has 'stock'? " . (in_array('stock', $prodCols) ? '❌ ERROR' : '✅ OK') . "\n";
+echo "Has 'category_id' FK? " . (in_array('category_id', $prodCols) ? '✅' : '❌') . "\n";
+// Check variants schema (has sku/price/stock)
+echo "\n=== Product Variants Columns ===\n";
+$varCols = Schema::getColumnListing('product_variants');
+echo "Has 'sku'? " . (in_array('sku', $varCols) ? '✅' : '❌') . "\n";
+echo "Has 'price'? " . (in_array('price', $varCols) ? '✅' : '❌') . "\n";
+echo "Has 'stock'? " . (in_array('stock', $varCols) ? '✅' : '❌') . "\n";
+// Check order_items (has variant_id)
+echo "\n=== Order Items Columns ===\n";
+$orderItemCols = Schema::getColumnListing('order_items');
+echo "Has 'product_variant_id'? " . (in_array('product_variant_id', $orderItemCols) ? '✅' : '❌') . "\n";
+// Check attributes seeded
+echo "\n=== Attributes Seeded ===\n";
+$attrCount = App\Models\Attribute::count();
+echo "Attributes count: {$attrCount}\n";
+if ($attrCount > 0) {
+    $attrs = App\Models\Attribute::with('values')->get();
+    foreach ($attrs as $attr) { echo "- {$attr->name} ({$attr->slug}): " . $attr->values->pluck('value')->implode(', ') . "\n"; }
+} else {
+    echo "⚠️ Attributes chưa seed. Exit Tinker và chạy: php artisan db:seed --class=AttributeSeeder\n";
+}
+echo "\n✅ Schema verification complete!\n";
+App\Models\Category::firstOrCreate(
+    ['slug' => 'ao-thun'],
+    ['name' => 'Áo Thun', 'description' => 'Áo thun thời trang', 'is_active' => true]
+);
+exit
+Schema::hasColumn('users', 'is_admin');
+App\Models\User::whereIn('email', ['admin@example.com', 'customer@example.com'])->delete();
+$product = App\Models\Product::latest()->first();
+echo "Product: {$product->name}\n";
+echo "Slug: {$product->slug}\n";
+echo "Category: {$product->category->name}\n";
+echo "Images count: " . $product->images->count() . "\n";
+echo "Variants count: " . $product->variants->count() . "\n"; // 0 (chưa có)
+foreach ($product->images as $img) {
+    echo "- {$img->image_path} (primary: " . ($img->is_primary ? 'YES' : 'NO') . ")\n";
+}
+$product = App\Models\Product::latest()->first();
+echo "Product: {$product->name}\n";
+echo "Variants: " . $product->variants->count() . "\n";
+foreach ($product->variants as $v) {
+    echo "- {$v->display_name} | SKU: {$v->sku} | Price: {$v->final_price} | Stock: {$v->stock}\n";
+    foreach ($v->variantAttributes as $va) {
+        echo "  + {$va->attribute->name}: {$va->attributeValue->value}\n";
+    }
+}
+$attrs = App\Models\Attribute::whereIn('slug', ['mau-sac', 'size'])->with('values')->get();
+foreach ($attrs as $attr) {
+    echo "{$attr->name}: " . $attr->values->pluck('value')->implode(', ') . "\n";
+}
+$p = App\Models\Product::latest()->first();
+foreach ($p->variants as $v) {
+    echo "{$v->display_name}: {$v->image_path}\n";
+}
+$product = App\Models\Product::latest()->first();
+echo "Product: {$product->name}\n";
+echo "Slug: {$product->slug}\n";
+echo "Category: {$product->category->name}\n";
+echo "Variants: " . $product->variants->count() . "\n\n";
+echo "Parent Images:\n";
+foreach ($product->images as $img) {
+    echo "- {$img->image_path} (primary: " . ($img->is_primary ? 'YES' : 'NO') . ")\n";
+}
+echo "\nVariants:\n";
+foreach ($product->variants as $v) {
+    echo "- {$v->display_name}\n";
+    echo "  SKU: {$v->sku}\n";
+    echo "  Price: " . number_format($v->price) . " (Sale: " . ($v->sale_price ? number_format($v->sale_price) : 'none') . ")\n";
+    echo "  Stock: {$v->stock}\n";
+    echo "  Image: " . ($v->image_path ? $v->image_path : 'null (fallback to parent)') . "\n";
+    
+    echo "  Attributes:\n";
+    foreach ($v->variantAttributes as $va) {
+        echo "    + {$va->attribute->name}: {$va->attributeValue->value}\n";
+    }
+    echo "\n";
+}
+// Get latest product
+$product = App\Models\Product::latest()->first();
+
+echo "=== PRODUCT CREATED ===\n";
+echo "ID: {$product->id}\n";
+echo "Name: {$product->name}\n";
+echo "Slug: {$product->slug}\n";
+echo "Created: {$product->created_at}\n\n";
+
+echo "=== PARENT IMAGES ===\n";
+foreach ($product->images as $img) {
+    echo "- {$img->image_path} (Primary: " . ($img->is_primary ? 'YES' : 'NO') . ")\n";
+}
+
+echo "\n=== VARIANTS ({$product->variants->count()}) ===\n";
+foreach ($product->variants as $v) {
+    echo "\n{$v->display_name}\n";
+    echo "  SKU: {$v->sku}\n";
+    echo "  Price: " . number_format($v->price) . " VND\n";
+    echo "  Stock: {$v->stock}\n";
+    
+    // ✅ CRITICAL: Check image_path
+    if ($v->image_path) {
+        echo "  Image: ✅ UPLOADED - {$v->image_path}\n";
+    } else {
+        echo "  Image: ❌ NULL (uses parent image)\n";
+    }
+    
+    echo "  Attributes:\n";
+    foreach ($v->variantAttributes as $va) {
+        echo "    - {$va->attribute->name}: {$va->attributeValue->value}\n";
+    }
+}
